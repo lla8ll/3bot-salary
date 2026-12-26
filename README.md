@@ -1,4 +1,4 @@
-![حاسبة الراتب والالتزامات — سطح المكتب](docs/screenshots/desktop.png)
+<p align="center"><img src="assets/brand/originals/3bot-salary.jpg" alt="أيقونة حاسبة الراتب والالتزامات" width="160"></p>
 
 # حاسبة الراتب والالتزامات — 3bot-salary
 
