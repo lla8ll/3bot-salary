@@ -1,7 +1,8 @@
 import {
   loadState, saveState, computeTotals, startNewMonth, formatMoney, toAmount,
 } from "./logic.mjs";
-import { LOGO_DATA_URI, FAVICON_DATA_URI, APPLE_ICON_DATA_URI } from "./logo-data.mjs";
+import { LOGO_DATA_URI, FAVICON_DATA_URI } from "./logo-data.mjs";
+import { APPLE_ICON_DATA_URI } from "./icon-data.mjs";
 
 for (const img of document.querySelectorAll("[data-logo]")) img.src = LOGO_DATA_URI;
 document.getElementById("favicon").href = FAVICON_DATA_URI;
