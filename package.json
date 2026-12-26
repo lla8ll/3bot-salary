@@ -1,0 +1,17 @@
+{
+  "name": "3bot-salary",
+  "version": "1.0.0",
+  "description": "حاسبة الراتب والالتزامات والديون والمصاريف اليومية بهوية 3bot، ببيانات محلية على الجهاز فقط.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "عبدالله عياش - 3bot",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\"",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
