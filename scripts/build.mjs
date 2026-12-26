@@ -3,7 +3,7 @@
 import { cpSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOGO_DATA_URI, FAVICON_DATA_URI } from "../public/logo-data.mjs";
+import { APP_ICON_DATA_URI, FAVICON_DATA_URI } from "../public/logo-data.mjs";
 import { APPLE_ICON_DATA_URI, ICON_192_DATA_URI } from "../public/icon-data.mjs";
 import { ICON_512_DATA_URI, MASKABLE_ICON_DATA_URI } from "../public/icon512-data.mjs";
 
@@ -24,7 +24,7 @@ function writeDataUri(dataUri, target) {
   writeFileSync(join(dist, target), Buffer.from(base64, "base64"));
 }
 
-writeDataUri(LOGO_DATA_URI, "icons/logo.webp");
+writeDataUri(APP_ICON_DATA_URI, "icons/app-icon.webp");
 writeDataUri(ICON_192_DATA_URI, "icons/icon-192.webp");
 writeDataUri(ICON_512_DATA_URI, "icons/icon-512.webp");
 writeDataUri(FAVICON_DATA_URI, "icons/favicon-32.png");
@@ -33,7 +33,7 @@ writeDataUri(MASKABLE_ICON_DATA_URI, "icons/icon-maskable-512.webp");
 
 const required = [
   "index.html", "styles.css", "app.js", "logic.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs",
-  "manifest.webmanifest", "sw.js", "icons/logo.webp", "icons/icon-192.webp",
+  "manifest.webmanifest", "sw.js", "icons/app-icon.webp", "icons/icon-192.webp",
   "icons/icon-512.webp", "icons/icon-maskable-512.webp",
 ];
 for (const file of required) {
