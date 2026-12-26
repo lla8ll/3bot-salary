@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>حاسبة الراتب والالتزامات — 3bot</title>
+<meta name="description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والأقساط والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، ببيانات محلية على جهازك فقط.">
+<meta name="theme-color" content="#07112E">
+<link rel="icon" id="favicon" type="image/png">
+<link rel="apple-touch-icon" id="apple-icon">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <img class="brand-logo" data-logo alt="رمز 3bot" width="54" height="54">
+  <div>
+    <h1>حاسبة الراتب والالتزامات</h1>
+    <p class="tagline">راتبك والتزاماتك وديونك ومصاريفك — ونصيب كل يوم من المتبقي</p>
+  </div>
+</header>
+
+<main>
+  <section class="hero card" aria-label="الملخص">
+    <img class="hero-logo" data-logo alt="" width="72" height="72">
+    <p class="hero-label">المبلغ المتبقي</p>
+    <p class="hero-amount" id="remaining">—</p>
+    <p class="hero-daily" id="daily-share">أدخل راتبك وتاريخ الراتب القادم لحساب نصيب اليوم</p>
+    <div class="summary-grid">
+      <div class="summary-item"><span>الراتب</span><strong id="sum-salary">—</strong></div>
+      <div class="summary-item"><span>الالتزامات</span><strong id="sum-commitments">—</strong></div>
+      <div class="summary-item"><span>أقساط الديون</span><strong id="sum-debts">—</strong></div>
+      <div class="summary-item"><span>المصاريف</span><strong id="sum-expenses">—</strong></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="settings-title">
+    <h2 id="settings-title">إعدادات الراتب</h2>
+    <form id="settings-form" class="form-grid">
+      <label>مبلغ الراتب
+        <input type="number" id="salary" inputmode="decimal" min="0" step="any" placeholder="0">
+      </label>
+      <label>العملة
+        <select id="currency">
+          <option value="ر.س">ر.س — ريال سعودي</option>
+          <option value="د.إ">د.إ — درهم إماراتي</option>
+          <option value="د.ك">د.ك — دينار كويتي</option>
+          <option value="ر.ق">ر.ق — ريال قطري</option>
+          <option value="د.ب">د.ب — دينار بحريني</option>
+          <option value="ر.ع">ر.ع — ريال عماني</option>
+          <option value="ج.م">ج.م — جنيه مصري</option>
+          <option value="د.أ">د.أ — دينار أردني</option>
+          <option value="$">$ — دولار</option>
+        </select>
+      </label>
+      <label>تاريخ نزول الراتب
+        <input type="date" id="salary-date">
+      </label>
+      <label>تاريخ الراتب القادم
+        <input type="date" id="next-salary-date">
+      </label>
+      <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="commitments-title">
+    <h2 id="commitments-title">الالتزامات الشهرية</h2>
+    <form id="commitment-form" class="form-grid">
+      <label>الاسم
+        <input type="text" id="commitment-name" placeholder="مثال: إيجار" maxlength="120" required>
+      </label>
+      <label>المبلغ
+        <input type="number" id="commitment-amount" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      </label>
+      <button type="submit" class="btn btn-primary" id="commitment-submit">إضافة التزام</button>
+      <button type="button" class="btn btn-ghost hidden" id="commitment-cancel">إلغاء التعديل</button>
+    </form>
+    <ul class="item-list" id="commitments-list"></ul>
+    <p class="empty" id="commitments-empty">لا التزامات بعد. أضف أول التزام شهري من النموذج أعلاه.</p>
+  </section>
+
+  <section class="card" aria-labelledby="debts-title">
+    <h2 id="debts-title">الديون والأقساط</h2>
+    <form id="debt-form" class="form-grid">
+      <label>الاسم
+        <input type="text" id="debt-name" placeholder="مثال: قسط سيارة" maxlength="120" required>
+      </label>
+      <label>القسط الشهري
+        <input type="number" id="debt-monthly" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      </label>
+      <label>إجمالي المتبقي
+        <input type="number" id="debt-remaining" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      </label>
+      <button type="submit" class="btn btn-primary" id="debt-submit">إضافة دين</button>
+      <button type="button" class="btn btn-ghost hidden" id="debt-cancel">إلغاء التعديل</button>
+    </form>
+    <ul class="item-list" id="debts-list"></ul>
+    <p class="empty" id="debts-empty">لا ديون مسجلة. أضف دينًا وقسطه الشهري وإجمالي المتبقي منه.</p>
+  </section>
+
+  <section class="card" aria-labelledby="expenses-title">
+    <h2 id="expenses-title">المصاريف اليومية</h2>
+    <form id="expense-form" class="form-grid">
+      <label>الاسم
+        <input type="text" id="expense-name" placeholder="مثال: مقاضي" maxlength="120" required>
+      </label>
+      <label>المبلغ
+        <input type="number" id="expense-amount" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      </label>
+      <label>التاريخ
+        <input type="date" id="expense-date">
+      </label>
+      <button type="submit" class="btn btn-primary" id="expense-submit">تسجيل مصروف</button>
+      <button type="button" class="btn btn-ghost hidden" id="expense-cancel">إلغاء التعديل</button>
+    </form>
+    <ul class="item-list" id="expenses-list"></ul>
+    <p class="empty" id="expenses-empty">لا مصاريف مسجلة هذا الشهر بعد.</p>
+  </section>
+
+  <section class="card new-month" aria-labelledby="new-month-title">
+    <h2 id="new-month-title">بدء شهر جديد</h2>
+    <p>يمسح المصاريف اليومية، ويعيد الالتزامات والأقساط إلى «غير مدفوع»، وينقص الأقساط المدفوعة من إجمالي متبقي الديون.</p>
+    <button type="button" class="btn btn-danger" id="new-month-btn">بدء شهر جديد</button>
+  </section>
+</main>
+
+<footer>
+  <img class="footer-logo" data-logo alt="" width="40" height="40">
+  <p>بياناتك محفوظة على جهازك فقط ولا تغادره. © 2026 عبدالله عياش — 3bot</p>
+</footer>
+
+<div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
