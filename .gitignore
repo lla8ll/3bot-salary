@@ -1,0 +1,5 @@
+dist/
+node_modules/
+# الأصل الثنائي الكبير محفوظ محليًا؛ مصدره وبصمته موثقان في docs/branding.md
+assets/brand/originals/*.png
+public/icons/
