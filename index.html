@@ -9,11 +9,17 @@
 <link rel="icon" id="favicon" type="image/png">
 <link rel="apple-touch-icon" id="apple-icon">
 <link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:title" content="حاسبة الراتب والالتزامات — 3bot Salary">
+<meta property="og:description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، ببيانات محلية على جهازك فقط.">
+<meta property="og:image" content="https://3bot-salary.vercel.app/icons/icon-512.webp">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://3bot-salary.vercel.app/icons/icon-512.webp">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
-  <img class="brand-logo" data-logo alt="رمز 3bot" width="54" height="54">
+  <img class="brand-logo" data-app-icon alt="أيقونة 3bot Salary" width="54" height="54">
   <div>
     <h1>حاسبة الراتب والالتزامات</h1>
     <p class="tagline">راتبك والتزاماتك وديونك ومصاريفك — ونصيب كل يوم من المتبقي</p>
@@ -22,7 +28,7 @@
 
 <main>
   <section class="hero card" aria-label="الملخص">
-    <img class="hero-logo" data-logo alt="" width="72" height="72">
+    <img class="hero-logo" data-app-icon alt="" width="72" height="72">
     <p class="hero-label">المبلغ المتبقي</p>
     <p class="hero-amount" id="remaining">—</p>
     <p class="hero-daily" id="daily-share">أدخل راتبك وتاريخ الراتب القادم لحساب نصيب اليوم</p>
@@ -125,7 +131,7 @@
 </main>
 
 <footer>
-  <img class="footer-logo" data-logo alt="" width="40" height="40">
+  <img class="footer-logo" data-app-icon alt="" width="40" height="40">
   <p>بياناتك محفوظة على جهازك فقط ولا تغادره. © 2026 عبدالله عياش — 3bot</p>
 </footer>
 
