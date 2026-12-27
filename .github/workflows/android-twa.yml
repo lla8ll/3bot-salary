@@ -70,6 +70,7 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true; cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
           bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
+          sed -i 's/jcenter()/mavenCentral()/g' build.gradle
           grep -F 'applicationId "com.threebot.salary"' app/build.gradle
           grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
       - name: Build signed APK and AAB
@@ -89,6 +90,13 @@ jobs:
           "$tools/apksigner" verify --print-certs app-release-signed.apk | grep -Fi "$expected"
           jarsigner -verify app-release-bundle.aab | grep -F 'jar verified'
           keytool -printcert -jarfile app-release-bundle.aab | grep -F "$fingerprint"
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$bundletool"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$bundletool" | sha256sum -c -
+          java -jar "$bundletool" validate --bundle=app-release-bundle.aab
+          test "$(java -jar "$bundletool" dump manifest --bundle=app-release-bundle.aab --xpath=/manifest/@package)" = com.threebot.salary
+          test "$(java -jar "$bundletool" dump manifest --bundle=app-release-bundle.aab --xpath=/manifest/@android:versionCode)" = "$code"
+          test "$(java -jar "$bundletool" dump manifest --bundle=app-release-bundle.aab --xpath=/manifest/@android:versionName)" = "$version"
           curl -fsS --retry 3 https://salary.3bot.dev/.well-known/assetlinks.json -o "$RUNNER_TEMP/assetlinks.json"
           jq -S . public/.well-known/assetlinks.json > "$RUNNER_TEMP/expected.json"
           jq -S . "$RUNNER_TEMP/assetlinks.json" | cmp "$RUNNER_TEMP/expected.json" -
