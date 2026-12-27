@@ -1,5 +1,5 @@
 // عامل خدمة بسيط: تخزين ملفات التطبيق الثابتة للعمل دون اتصال.
-const CACHE = "3bot-salary-v3";
+const CACHE = "3bot-salary-v4";
 const ASSETS = [
   ".", "index.html", "styles.css", "app.js", "logic.mjs", "logo-data.mjs", "icon-data.mjs",
   "manifest.webmanifest", "icons/app-icon.webp", "icons/icon-192.webp", "icons/icon-512.webp",
