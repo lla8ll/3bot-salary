@@ -1,0 +1,81 @@
+name: Android preview build
+on:
+  pull_request:
+    paths:
+      - 'twa-manifest.json'
+      - 'scripts/**'
+      - 'public/**'
+      - 'index.html'
+      - '.github/workflows/android-*.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Test and build web assets
+        run: npm test && npm run build
+      - name: Install Bubblewrap
+        run: |
+          npm install -g @bubblewrap/cli@1.28.1
+          mkdir -p ~/.bubblewrap
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
+          sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
+          sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
+      - name: Generate temporary non-release signing key
+        run: |
+          keytool -genkeypair -keystore android.keystore -alias salary -keyalg RSA -keysize 2048 -validity 1 -storepass android -keypass android -dname 'CN=Temporary CI, O=3bot, C=SA'
+      - name: Generate native app from the approved web icons
+        run: |
+          set -eu
+          cp twa-manifest.json "$RUNNER_TEMP/twa-original.json"
+          pip install --quiet Pillow==11.3.0
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import json
+          for name in ('icon-512','icon-maskable-512'):
+              Image.open('dist/icons/'+name+'.webp').save('dist/icons/'+name+'.png')
+          p=Path('twa-manifest.json')
+          d=json.loads(p.read_text())
+          d['iconUrl']='http://127.0.0.1:4173/icons/icon-512.png'
+          d['maskableIconUrl']='http://127.0.0.1:4173/icons/icon-maskable-512.png'
+          p.write_text(json.dumps(d))
+          PY
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
+          bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
+          sed -i 's/jcenter()/mavenCentral()/g' build.gradle
+          grep -F 'applicationId "com.threebot.salary"' app/build.gradle
+          grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
+      - name: Build preview only
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: android
+          BUBBLEWRAP_KEY_PASSWORD: android
+        run: bubblewrap build --skipPwaValidation
+      - name: Verify preview package
+        run: |
+          set -eu
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/aapt" dump badging app-release-signed.apk | grep -F "package: name='com.threebot.salary' versionCode='$(jq -r .appVersionCode twa-manifest.json)' versionName='$(jq -r .appVersion twa-manifest.json)'"
+          "$tools/apksigner" verify app-release-signed.apk
+          jarsigner -verify app-release-bundle.aab | grep -F 'jar verified'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: salary-android-preview-NOT-FOR-DISTRIBUTION
+          path: |
+            app-release-signed.apk
+            app-release-bundle.aab
+          if-no-files-found: error
