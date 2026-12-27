@@ -14,7 +14,7 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "icons"), { recursive: true });
 
 cpSync(join(root, "index.html"), join(dist, "index.html"));
-for (const file of ["styles.css", "app.js", "logic.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs", "manifest.webmanifest", "sw.js"]) {
+for (const file of ["styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs", "manifest.webmanifest", "sw.js"]) {
   cpSync(join(root, "public", file), join(dist, file));
 }
 
@@ -32,7 +32,7 @@ writeDataUri(APPLE_ICON_DATA_URI, "icons/icon-180.png");
 writeDataUri(MASKABLE_ICON_DATA_URI, "icons/icon-maskable-512.webp");
 
 const required = [
-  "index.html", "styles.css", "app.js", "logic.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs",
+  "index.html", "styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs",
   "manifest.webmanifest", "sw.js", "icons/app-icon.webp", "icons/icon-192.webp",
   "icons/icon-512.webp", "icons/icon-maskable-512.webp",
 ];
