@@ -38,16 +38,27 @@ jobs:
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
-      - name: Decode existing release keystore securely
+      - name: Restore the durable release signing key securely
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          PRIVATE_KEY_B64: ${{ secrets.ANDROID_RELEASE_PRIVATE_KEY_PKCS8_BASE64 }}
         run: |
-          set -eu
-          test -n "$KEYSTORE_B64" && test -n "$BUBBLEWRAP_KEYSTORE_PASSWORD" || { echo 'Release signing secrets are missing' >&2; exit 1; }
+          set -euo pipefail
+          test -n "$PRIVATE_KEY_B64" || { echo 'Release signing secret is missing' >&2; exit 1; }
           umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > android.keystore
+          key_dir="$(mktemp -d "$RUNNER_TEMP/salary-signing.XXXXXX")"
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s' "$PRIVATE_KEY_B64" | base64 -d > "$key_dir/key.der"
+          openssl pkcs8 -inform DER -nocrypt -in "$key_dir/key.der" -out "$key_dir/key.pem"
+          openssl pkey -in "$key_dir/key.pem" -pubout > "$key_dir/public.pem"
+          openssl x509 -in scripts/salary-release-cert.pem -pubkey -noout | cmp "$key_dir/public.pem" -
+          expected="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' public/.well-known/assetlinks.json)"
+          actual="$(openssl x509 -in scripts/salary-release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
+          test "$actual" = "$expected"
+          export BUBBLEWRAP_KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$BUBBLEWRAP_KEYSTORE_PASSWORD"
+          openssl pkcs12 -export -inkey "$key_dir/key.pem" -in scripts/salary-release-cert.pem -name salary -out android.keystore -passout env:BUBBLEWRAP_KEYSTORE_PASSWORD
           keytool -list -keystore android.keystore -alias salary -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD >/dev/null
+          printf 'BUBBLEWRAP_KEYSTORE_PASSWORD=%s\nBUBBLEWRAP_KEY_PASSWORD=%s\n' "$BUBBLEWRAP_KEYSTORE_PASSWORD" "$BUBBLEWRAP_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
       - name: Generate native app from the approved web icons
         run: |
           set -eu
@@ -74,9 +85,6 @@ jobs:
           grep -F 'applicationId "com.threebot.salary"' app/build.gradle
           grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
       - name: Build signed APK and AAB
-        env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
         run: |
           trap 'cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
           bubblewrap build --skipPwaValidation
