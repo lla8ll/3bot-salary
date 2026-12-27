@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.threebot.salary",
+      "sha256_cert_fingerprints": [
+        "AA:A3:67:32:24:52:6D:5A:41:BF:8C:FF:63:AE:01:27:42:71:FD:22:4C:9F:D2:05:BF:58:34:C8:49:38:E9:E5"
+      ]
+    }
+  }
+]

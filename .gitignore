@@ -3,3 +3,19 @@ node_modules/
 # الأصل الثنائي الكبير محفوظ محليًا؛ مصدره وبصمته موثقان في docs/branding.md
 assets/brand/originals/*.png
 public/icons/
+
+# Android build outputs and release signing material
+/android.keystore
+/*.apk
+/*.aab
+/app/
+/gradle/
+/gradlew
+/gradlew.bat
+/build.gradle
+/settings.gradle
+/gradle.properties
+/local.properties
+/manifest-checksum.txt
+/store_icon.png
+/.gradle/

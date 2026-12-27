@@ -1,0 +1,130 @@
+name: Android TWA
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish first/new release after verifying the live association
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: salary-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 22
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Test and build web assets
+        run: npm test && npm run build
+      - name: Install Bubblewrap
+        run: |
+          npm install -g @bubblewrap/cli@1.28.1
+          mkdir -p ~/.bubblewrap
+          printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
+          sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
+          sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
+      - name: Decode existing release keystore securely
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          test -n "$KEYSTORE_B64" && test -n "$BUBBLEWRAP_KEYSTORE_PASSWORD" || { echo 'Release signing secrets are missing' >&2; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > android.keystore
+          keytool -list -keystore android.keystore -alias salary -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD >/dev/null
+      - name: Generate native app from the approved web icons
+        run: |
+          set -eu
+          cp twa-manifest.json "$RUNNER_TEMP/twa-original.json"
+          pip install --quiet Pillow==11.3.0
+          python3 - <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          import json
+          for name in ('icon-512','icon-maskable-512'):
+              Image.open('dist/icons/'+name+'.webp').save('dist/icons/'+name+'.png')
+          p=Path('twa-manifest.json')
+          d=json.loads(p.read_text())
+          d['iconUrl']='http://127.0.0.1:4173/icons/icon-512.png'
+          d['maskableIconUrl']='http://127.0.0.1:4173/icons/icon-maskable-512.png'
+          p.write_text(json.dumps(d))
+          PY
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
+          bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
+          grep -F 'applicationId "com.threebot.salary"' app/build.gradle
+          grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
+      - name: Build signed APK and AAB
+        env:
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: bubblewrap build --skipPwaValidation
+      - name: Verify package, certificates, production association and checksums
+        run: |
+          set -euo pipefail
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          version="$(jq -r .appVersion twa-manifest.json)"
+          code="$(jq -r .appVersionCode twa-manifest.json)"
+          fingerprint="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' public/.well-known/assetlinks.json)"
+          expected="$(printf '%s' "$fingerprint" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          "$tools/aapt" dump badging app-release-signed.apk | grep -F "package: name='com.threebot.salary' versionCode='$code' versionName='$version'"
+          "$tools/apksigner" verify --print-certs app-release-signed.apk | grep -Fi "$expected"
+          jarsigner -verify app-release-bundle.aab | grep -F 'jar verified'
+          keytool -printcert -jarfile app-release-bundle.aab | grep -F "$fingerprint"
+          curl -fsS --retry 3 https://salary.3bot.dev/.well-known/assetlinks.json -o "$RUNNER_TEMP/assetlinks.json"
+          jq -S . public/.well-known/assetlinks.json > "$RUNNER_TEMP/expected.json"
+          jq -S . "$RUNNER_TEMP/assetlinks.json" | cmp "$RUNNER_TEMP/expected.json" -
+          mkdir -p android-release
+          cp app-release-signed.apk "android-release/3bot-Salary-v$version.apk"
+          cp app-release-bundle.aab "android-release/3bot-Salary-v$version.aab"
+          (cd android-release && sha256sum *.apk *.aab > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: salary-android-release
+          path: android-release/
+          if-no-files-found: error
+      - name: Remove the local signing material
+        if: always()
+        run: rm -f android.keystore
+
+  publish:
+    if: inputs.publish_release && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: salary-android-release
+          path: android-release
+      - name: Publish only a new immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -r .appVersion twa-manifest.json)"
+          (cd android-release && sha256sum -c SHA256SUMS)
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$version" -f "sha=$GITHUB_SHA" --silent
+          gh release create "v$version" --verify-tag --title "3bot Salary v$version" --notes "إصدار أندرويد TWA موقّع مرتبط بنطاق salary.3bot.dev. لم يُختبر على جهاز أندرويد فعلي." android-release/*.apk android-release/*.aab android-release/SHA256SUMS

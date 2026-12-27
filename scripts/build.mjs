@@ -12,6 +12,8 @@ const dist = join(root, "dist");
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, "icons"), { recursive: true });
+mkdirSync(join(dist, ".well-known"), { recursive: true });
+cpSync(join(root, "public", ".well-known", "assetlinks.json"), join(dist, ".well-known", "assetlinks.json"));
 
 cpSync(join(root, "index.html"), join(dist, "index.html"));
 for (const file of ["styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs", "manifest.webmanifest", "sw.js"]) {
@@ -34,7 +36,7 @@ writeDataUri(MASKABLE_ICON_DATA_URI, "icons/icon-maskable-512.webp");
 const required = [
   "index.html", "styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs",
   "manifest.webmanifest", "sw.js", "icons/app-icon.webp", "icons/icon-192.webp",
-  "icons/icon-512.webp", "icons/icon-maskable-512.webp",
+  "icons/icon-512.webp", "icons/icon-maskable-512.webp", ".well-known/assetlinks.json",
 ];
 for (const file of required) {
   if (!existsSync(join(dist, file))) throw new Error(`ملف مفقود بعد البناء: ${file}`);
