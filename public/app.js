@@ -1,6 +1,7 @@
 import {
   loadState, saveState, computeTotals, startNewMonth, formatMoney, toAmount,
 } from "./logic.mjs";
+import { createBackup, parseBackup, restoreBackup, RECOVERY_KEY, MAX_BACKUP_BYTES } from "./backup.mjs";
 import { APP_ICON_DATA_URI, FAVICON_DATA_URI } from "./logo-data.mjs";
 import { APPLE_ICON_DATA_URI } from "./icon-data.mjs";
 
@@ -60,7 +61,7 @@ function itemHtml(kind, item, meta, amount) {
     ? `<span class="badge ${item.paid ? "paid" : ""}">${item.paid ? "مدفوع" : "غير مدفوع"}</span>`
     : "";
   const paidBtn = "paid" in item
-    ? `<button type="button" class="btn btn-ghost btn-small" data-action="toggle-paid" data-kind="${kind}" data-id="${item.id}">${item.paid ? "إلغاء الدفع" : "تعليم كمدفوع"}</button>`
+    ? `<button type="button" class="btn btn-ghost btn-small" data-action="toggle-paid" data-kind="${kind}" data-id="${escapeHtml(item.id)}">${item.paid ? "إلغاء الدفع" : "تعليم كمدفوع"}</button>`
     : "";
   return `<li class="item ${item.paid ? "paid" : ""}">
     <div class="item-main">
@@ -68,11 +69,11 @@ function itemHtml(kind, item, meta, amount) {
       ${meta ? `<span class="item-meta">${meta}</span>` : ""}
     </div>
     ${paidBadge}
-    <span class="item-amount">${money(amount)}</span>
+    <span class="item-amount">${escapeHtml(money(amount))}</span>
     <div class="item-actions">
       ${paidBtn}
-      <button type="button" class="btn btn-ghost btn-small" data-action="edit" data-kind="${kind}" data-id="${item.id}">تعديل</button>
-      <button type="button" class="btn btn-danger btn-small" data-action="delete" data-kind="${kind}" data-id="${item.id}">حذف</button>
+      <button type="button" class="btn btn-ghost btn-small" data-action="edit" data-kind="${kind}" data-id="${escapeHtml(item.id)}">تعديل</button>
+      <button type="button" class="btn btn-danger btn-small" data-action="delete" data-kind="${kind}" data-id="${escapeHtml(item.id)}">حذف</button>
     </div>
   </li>`;
 }
@@ -83,7 +84,7 @@ function renderLists() {
   $("commitments-empty").classList.toggle("hidden", state.commitments.length > 0);
 
   $("debts-list").innerHTML = state.debts
-    .map((item) => itemHtml("debts", item, `إجمالي المتبقي: ${money(item.remaining)}`, item.monthly)).join("");
+    .map((item) => itemHtml("debts", item, `إجمالي المتبقي: ${escapeHtml(money(item.remaining))}`, item.monthly)).join("");
   $("debts-empty").classList.toggle("hidden", state.debts.length > 0);
 
   $("expenses-list").innerHTML = state.expenses
@@ -212,6 +213,81 @@ document.addEventListener("click", (event) => {
   }
 });
 
+function downloadBackup(text, prefix = "3bot-salary-backup") {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${prefix}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // مهلة مناسبة للمتصفحات المحمولة قبل تحرير عنوان الملف.
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function updateRecoveryButton() {
+  try {
+    $("download-recovery").classList.toggle("hidden", !localStorage.getItem(RECOVERY_KEY));
+  } catch {
+    $("download-recovery").classList.add("hidden");
+  }
+}
+
+$("export-backup").addEventListener("click", () => {
+  try {
+    downloadBackup(createBackup(state));
+    toast("تم تجهيز النسخة الاحتياطية للتنزيل.");
+  } catch {
+    toast("تعذّر تصدير النسخة الاحتياطية. لم تتغير بياناتك.", true);
+  }
+});
+
+$("download-recovery").addEventListener("click", () => {
+  try {
+    const saved = localStorage.getItem(RECOVERY_KEY);
+    if (!saved) throw new Error();
+    parseBackup(saved);
+    downloadBackup(saved, "3bot-salary-before-import");
+    toast("تم تجهيز نسخة ما قبل الاستيراد للتنزيل.");
+  } catch {
+    toast("تعذّر تنزيل نسخة ما قبل الاستيراد.", true);
+  }
+});
+
+$("import-backup").addEventListener("click", () => {
+  $("backup-file").value = "";
+  $("backup-file").click();
+});
+
+$("backup-file").addEventListener("change", async () => {
+  const file = $("backup-file").files?.[0];
+  if (!file) return;
+  const button = $("import-backup");
+  button.disabled = true;
+  try {
+    if (file.size > MAX_BACKUP_BYTES) throw new Error("الملف أكبر من الحد المسموح (8 ميغابايت).");
+    const imported = parseBackup(await file.text());
+    const counts = (s) => `${s.commitments.length} التزام، ${s.debts.length} دين، ${s.expenses.length} مصروف`;
+    if (!confirm(`استيراد نسخة احتياطية؟\nالنسخة: ${counts(imported)}.\nالبيانات الحالية: ${counts(state)}.\nسيتم استبدال جميع البيانات الحالية وإعدادات الراتب. ستُحفظ نسخة محلية قابلة للتنزيل من البيانات الحالية قبل الاستبدال.`)) return;
+    try {
+      state = restoreBackup(localStorage, imported, state);
+    } catch {
+      toast("تعذّر حفظ نسخة الأمان أو البيانات المستوردة. لم تُستبدل بياناتك الحالية.", true);
+      return;
+    }
+    for (const kind of Object.keys(forms)) resetForm(kind);
+    renderSettings();
+    render();
+    updateRecoveryButton();
+    toast("تم استيراد النسخة الاحتياطية بنجاح.");
+  } catch (error) {
+    toast(error instanceof Error ? error.message : "تعذّر قراءة النسخة الاحتياطية.", true);
+  } finally {
+    $("backup-file").value = "";
+    button.disabled = false;
+  }
+});
+
 $("new-month-btn").addEventListener("click", () => {
   const ok = confirm(
     "بدء شهر جديد؟ سيُمسح سجل المصاريف، وتعود الالتزامات والأقساط لغير مدفوع، وتُنقص الأقساط المدفوعة من متبقي الديون.",
@@ -222,6 +298,7 @@ $("new-month-btn").addEventListener("click", () => {
 });
 
 renderSettings();
+updateRecoveryButton();
 resetForm("expenses");
 render();
 
