@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { X509Certificate } from 'node:crypto';
+
+test('Android manifest preserves the current product version, official host and stable package', () => {
+  const twa=JSON.parse(readFileSync('twa-manifest.json'));
+  const pkg=JSON.parse(readFileSync('package.json'));
+  assert.equal(twa.packageId,'com.threebot.salary');
+  assert.equal(twa.appVersion,pkg.version);
+  assert.equal(twa.appVersionCode,1);
+  assert.equal(twa.host,'salary.3bot.dev');
+  assert.equal(twa.fullScopeUrl,'https://salary.3bot.dev/');
+  assert.equal(twa.webManifestUrl,'https://salary.3bot.dev/manifest.webmanifest');
+});
+test('production web build includes the Digital Asset Links certificate for the Android package', () => {
+  execFileSync(process.execPath,['scripts/build.mjs']);
+  const expected=JSON.parse(readFileSync('public/.well-known/assetlinks.json'));
+  assert.deepEqual(JSON.parse(readFileSync('dist/.well-known/assetlinks.json')),expected);
+  const entry=expected.find(x=>x.target?.package_name==='com.threebot.salary');
+  assert.ok(entry.relation.includes('delegate_permission/common.handle_all_urls'));
+  assert.match(entry.target.sha256_cert_fingerprints[0],/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/);
+});
+
+test('public release certificate matches Android association and is a valid self-signed RSA certificate', () => {
+  const cert=new X509Certificate(readFileSync('scripts/salary-release-cert.pem'));
+  const entry=JSON.parse(readFileSync('public/.well-known/assetlinks.json'))[0];
+  assert.equal(cert.fingerprint256,entry.target.sha256_cert_fingerprints[0]);
+  assert.equal(cert.publicKey.asymmetricKeyType,'rsa');
+  assert.equal(cert.publicKey.asymmetricKeyDetails.modulusLength,3072);
+  assert.ok(cert.verify(cert.publicKey));
+});
