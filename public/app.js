@@ -1,7 +1,8 @@
 import {
-  loadState, saveState, computeTotals, startNewMonth, formatMoney, toAmount,
+  STORAGE_KEY, emptyState, loadState, saveState, computeTotals, startNewMonth, formatMoney, toAmount,
 } from "./logic.mjs";
-import { createBackup, parseBackup, restoreBackup, RECOVERY_KEY, MAX_BACKUP_BYTES } from "./backup.mjs";
+import { device, panel } from "./device.mjs";
+import { validateBackupState, createBackup, parseBackup, restoreBackup, RECOVERY_KEY, MAX_BACKUP_BYTES } from "./backup.mjs";
 import { APP_ICON_DATA_URI, FAVICON_DATA_URI } from "./logo-data.mjs";
 import { APPLE_ICON_DATA_URI } from "./icon-data.mjs";
 
@@ -10,6 +11,11 @@ document.getElementById("favicon").href = FAVICON_DATA_URI;
 document.getElementById("apple-icon").href = APPLE_ICON_DATA_URI;
 
 let state = loadState(localStorage);
+let baseline = localStorage.getItem(STORAGE_KEY);
+let unsaved = false;
+let draft = false;
+document.addEventListener('input', e => { if(e.target.closest('form')) draft = true; });
+document.addEventListener('submit', () => { draft = false; }, true);
 const editing = { commitments: null, debts: null, expenses: null };
 const $ = (id) => document.getElementById(id);
 const currency = () => state.settings.currency;
@@ -28,9 +34,17 @@ function toast(message, isError = false) {
 
 function persist(message) {
   try {
+    if(baseline !== localStorage.getItem(STORAGE_KEY)) {
+      unsaved=true;
+      toast("تغير السجل في تبويب آخر. صدّر نسختك ثم أعد التحميل.",true);
+      return;
+    }
     saveState(localStorage, state);
+    baseline=localStorage.getItem(STORAGE_KEY);
+    unsaved=false; draft=false;
     if (message) toast(message);
   } catch {
+    unsaved=true;
     toast("تعذّر الحفظ على الجهاز. تحقق من مساحة التخزين.", true);
   }
   render();
@@ -271,6 +285,7 @@ $("backup-file").addEventListener("change", async () => {
     if (!confirm(`استيراد نسخة احتياطية؟\nالنسخة: ${counts(imported)}.\nالبيانات الحالية: ${counts(state)}.\nسيتم استبدال جميع البيانات الحالية وإعدادات الراتب. ستُحفظ نسخة محلية قابلة للتنزيل من البيانات الحالية قبل الاستبدال.`)) return;
     try {
       state = restoreBackup(localStorage, imported, state);
+      baseline=localStorage.getItem(STORAGE_KEY); unsaved=false; draft=false;
     } catch {
       toast("تعذّر حفظ نسخة الأمان أو البيانات المستوردة. لم تُستبدل بياناتك الحالية.", true);
       return;
@@ -305,3 +320,28 @@ render();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+function applySynced(raw,doc) {
+  if(unsaved || draft || Object.values(editing).some(Boolean)) throw Error('retry')
+  state=doc; baseline=raw; renderSettings(); render()
+}
+window.addEventListener('storage',e=>{
+  if(e.key!==STORAGE_KEY || !e.newValue)return
+  try { applySynced(e.newValue,validateBackupState(JSON.parse(e.newValue))) }
+  catch { toast('تغيّر السجل في تبويب آخر. احفظ مسودتك قبل إعادة التحميل.',true) }
+})
+device({
+  kind:'salary',empty:emptyState(),validate:validateBackupState,
+  read(){
+    const raw=localStorage.getItem(STORAGE_KEY)
+    if(unsaved || draft || raw!==baseline || Object.values(editing).some(Boolean))throw Error('retry')
+    return {raw,doc:raw===null?emptyState():JSON.parse(raw)}
+  },
+  write(s,d){
+    if(localStorage.getItem(STORAGE_KEY)!==s.raw || draft || unsaved || Object.values(editing).some(Boolean))throw Error('retry')
+    const raw=JSON.stringify(d)
+    localStorage.setItem(STORAGE_KEY,raw)
+    applySynced(raw,d)
+  }
+})
+panel($('suite-sync'))

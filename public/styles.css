@@ -121,3 +121,5 @@ footer {
 .backup #download-recovery { margin-top: 12px; width: 100%; }
 .btn:disabled { opacity: .6; cursor: wait; }
 @media (min-width: 640px) { .backup-actions { grid-template-columns: repeat(2, 1fr); } }
+
+.suite-button { font: bold 14px system-ui; color:#fff; background:#135b73; border:0; padding:10px 12px; margin:4px; border-radius:10px; cursor:pointer }
