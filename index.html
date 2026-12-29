@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>حاسبة الراتب والالتزامات — 3bot</title>
-<meta name="description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والأقساط والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، ببيانات محلية على جهازك فقط.">
+<meta name="description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والأقساط والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، بتخزين محلي ومزامنة اختيارية مع رفيقي.">
 <meta name="theme-color" content="#07112E">
 <link rel="icon" id="favicon" type="image/png">
 <link rel="apple-touch-icon" id="apple-icon">
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://salary.3bot.dev/">
 <meta property="og:title" content="حاسبة الراتب والالتزامات — 3bot Salary">
-<meta property="og:description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، ببيانات محلية على جهازك فقط.">
+<meta property="og:description" content="حاسبة عربية لحساب الراتب والالتزامات والديون والمصاريف اليومية ونصيب كل يوم من المبلغ المتبقي، بتخزين محلي ومزامنة اختيارية مع رفيقي.">
 <meta property="og:image" content="https://salary.3bot.dev/icons/icon-512.webp">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:image" content="https://salary.3bot.dev/icons/icon-512.webp">
@@ -126,9 +126,11 @@
   </section>
 
   <section class="card backup" aria-labelledby="backup-title">
+    <div id="suite-sync"></div>
+    <p>الربط الاختياري يزامن الراتب والالتزامات والديون والمصاريف عبر حساب رفيقي على Supabase أثناء فتح التطبيق. لا تستخدم رمز شخص آخر. لا يوجد تشفير من طرف إلى طرف. الفصل يوقف النقل دون حذف النسخ المحلية أو السحابية. احتفظ بملفات النسخ غير المشفرة في مكان خاص.</p>
     <h2 id="backup-title">النسخ الاحتياطي ونقل البيانات</h2>
     <p>صدّر إعدادات الراتب والالتزامات والديون والمصاريف وحالات الدفع كلها إلى ملف JSON، ثم استورده على جهاز أو نطاق آخر.</p>
-    <p>للانتقال بين النطاقين، افتح <a href="https://3bot-salary.vercel.app/" target="_blank" rel="noopener">النطاق القديم</a> لتصدير بياناته، ثم افتح <a href="https://salary.3bot.dev/" target="_blank" rel="noopener">النطاق الجديد</a> لاستيراد الملف. لا تُرسل بياناتك إلى أي خادم؛ احتفظ بالملف في مكان آمن لأنه غير مشفّر.</p>
+    <p>للانتقال بين النطاقين، افتح <a href="https://3bot-salary.vercel.app/" target="_blank" rel="noopener">النطاق القديم</a> لتصدير بياناته، ثم افتح <a href="https://salary.3bot.dev/" target="_blank" rel="noopener">النطاق الجديد</a> لاستيراد الملف. التصدير محلي، احتفظ بالملف في مكان آمن لأنه غير مشفّر.</p>
     <div class="backup-actions">
       <button type="button" class="btn btn-primary" id="export-backup">تصدير نسخة احتياطية</button>
       <button type="button" class="btn btn-ghost" id="import-backup">استيراد نسخة احتياطية</button>
@@ -146,7 +148,7 @@
 
 <footer>
   <img class="footer-logo" data-app-icon alt="" width="40" height="40">
-  <p>بياناتك محفوظة على جهازك فقط ولا تغادره. © 2026 عبدالله عياش — 3bot</p>
+  <p>التخزين محلي افتراضيًا، والمزامنة اختيارية. © 2026 عبدالله عياش — 3bot</p>
 </footer>
 
 <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>

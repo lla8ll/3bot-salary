@@ -16,7 +16,7 @@ mkdirSync(join(dist, ".well-known"), { recursive: true });
 cpSync(join(root, "public", ".well-known", "assetlinks.json"), join(dist, ".well-known", "assetlinks.json"));
 
 cpSync(join(root, "index.html"), join(dist, "index.html"));
-for (const file of ["styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs", "manifest.webmanifest", "sw.js"]) {
+for (const file of ["suite.mjs", "device.mjs", "styles.css", "app.js", "logic.mjs", "backup.mjs", "logo-data.mjs", "icon-data.mjs", "icon512-data.mjs", "manifest.webmanifest", "sw.js"]) {
   cpSync(join(root, "public", file), join(dist, file));
 }
 
