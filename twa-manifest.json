@@ -1,5 +1,7 @@
 {
-  "alphaDependencies": {"enabled": false},
+  "alphaDependencies": {
+    "enabled": false
+  },
   "appVersionCode": 1,
   "appVersion": "1.1.0",
   "backgroundColor": "#07112E",
@@ -14,16 +16,19 @@
   "iconUrl": "https://salary.3bot.dev/icons/icon-512.webp",
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "launcherName": "3bot Salary",
+  "launcherName": "ميزانية",
   "maskableIconUrl": "https://salary.3bot.dev/icons/icon-maskable-512.webp",
   "minSdkVersion": 24,
-  "name": "3bot Salary",
+  "name": "ميزانية",
   "navigationColor": "#07112E",
   "navigationColorDark": "#07112E",
   "orientation": "portrait",
   "packageId": "com.threebot.salary",
   "shortcuts": [],
-  "signingKey": {"alias": "salary", "path": "./android.keystore"},
+  "signingKey": {
+    "alias": "salary",
+    "path": "./android.keystore"
+  },
   "splashScreenFadeOutDuration": 300,
   "startUrl": "/",
   "themeColor": "#07112E",
