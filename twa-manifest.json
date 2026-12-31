@@ -2,8 +2,8 @@
   "alphaDependencies": {
     "enabled": false
   },
-  "appVersionCode": 1,
-  "appVersion": "1.1.0",
+  "appVersionCode": 2,
+  "appVersion": "1.1.1",
   "backgroundColor": "#07112E",
   "display": "standalone",
   "enableNotifications": false,

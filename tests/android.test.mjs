@@ -9,7 +9,7 @@ test('Android manifest preserves the current product version, official host and 
   const pkg=JSON.parse(readFileSync('package.json'));
   assert.equal(twa.packageId,'com.threebot.salary');
   assert.equal(twa.appVersion,pkg.version);
-  assert.equal(twa.appVersionCode,1);
+  assert.equal(twa.appVersionCode,2);
   assert.equal(twa.host,'salary.3bot.dev');
   assert.equal(twa.fullScopeUrl,'https://salary.3bot.dev/');
   assert.equal(twa.webManifestUrl,'https://salary.3bot.dev/manifest.webmanifest');
