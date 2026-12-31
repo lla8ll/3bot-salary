@@ -1,6 +1,6 @@
 {
   "name": "3bot-salary",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "حاسبة الراتب والالتزامات والديون والمصاريف اليومية بهوية 3bot، ببيانات محلية على الجهاز فقط.",
   "private": true,
   "type": "module",
