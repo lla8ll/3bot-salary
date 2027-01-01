@@ -31,3 +31,16 @@ test('public release certificate matches Android association and is a valid self
   assert.equal(cert.publicKey.asymmetricKeyDetails.modulusLength,3072);
   assert.ok(cert.verify(cert.publicKey));
 });
+
+test('Android workflows pin the reviewed Guava and Pillow versions after generation', () => {
+  for (const file of ['.github/workflows/android-preview.yml','.github/workflows/android-twa.yml']) {
+    const workflow=readFileSync(file,'utf8');
+    const generator=workflow.indexOf('bubblewrap update --skipVersionUpgrade');
+    const guava=workflow.indexOf('dependencies { implementation("com.google.guava:guava:33.7.2-android") }');
+    const build=workflow.indexOf('bubblewrap build --skipPwaValidation');
+    assert.match(workflow,/Pillow==13\.0\.0/);
+    assert.doesNotMatch(workflow,/Pillow==11\.3\.0/);
+    assert.ok(generator >= 0 && guava > generator && build > guava);
+    assert.match(workflow,/grep -Fx.*33\.7\.2-android/);
+  }
+});
