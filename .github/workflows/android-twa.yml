@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish first/new release after verifying the live association
+        description: Sign and publish a new release after verifying the live association (false = unsigned audit only)
         type: boolean
         default: false
 
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -29,36 +29,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
       - name: Test and build web assets
         run: npm test && npm run build
       - name: Install Bubblewrap
         run: |
-          npm install -g @bubblewrap/cli@1.28.1
+          set -eu
+          echo 'b7e2aac36035ff109cf3dd312e206d5b8dc2e0978566dbee18efb1aa86e87b01  scripts/bubblewrap-tooling/package-lock.json' | sha256sum -c -
+          npm ci --prefix scripts/bubblewrap-tooling --ignore-scripts --no-audit --no-fund
+          node scripts/bubblewrap-tooling/guarded-bubblewrap.cjs --self-test
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           mkdir -p ~/.bubblewrap
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
-      - name: Restore the durable release signing key securely
-        env:
-          PRIVATE_KEY_B64: ${{ secrets.ANDROID_RELEASE_PRIVATE_KEY_PKCS8_BASE64 }}
-        run: |
-          set -euo pipefail
-          test -n "$PRIVATE_KEY_B64" || { echo 'Release signing secret is missing' >&2; exit 1; }
-          umask 077
-          key_dir="$(mktemp -d "$RUNNER_TEMP/salary-signing.XXXXXX")"
-          trap 'rm -rf "$key_dir"' EXIT
-          printf '%s' "$PRIVATE_KEY_B64" | base64 -d > "$key_dir/key.der"
-          openssl pkcs8 -inform DER -nocrypt -in "$key_dir/key.der" -out "$key_dir/key.pem"
-          openssl pkey -in "$key_dir/key.pem" -pubout > "$key_dir/public.pem"
-          openssl x509 -in scripts/salary-release-cert.pem -pubkey -noout | cmp "$key_dir/public.pem" -
-          expected="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' public/.well-known/assetlinks.json)"
-          actual="$(openssl x509 -in scripts/salary-release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
-          test "$actual" = "$expected"
-          export BUBBLEWRAP_KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
-          echo "::add-mask::$BUBBLEWRAP_KEYSTORE_PASSWORD"
-          openssl pkcs12 -export -inkey "$key_dir/key.pem" -in scripts/salary-release-cert.pem -name salary -out android.keystore -passout env:BUBBLEWRAP_KEYSTORE_PASSWORD
-          keytool -list -keystore android.keystore -alias salary -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD >/dev/null
-          printf 'BUBBLEWRAP_KEYSTORE_PASSWORD=%s\nBUBBLEWRAP_KEY_PASSWORD=%s\n' "$BUBBLEWRAP_KEYSTORE_PASSWORD" "$BUBBLEWRAP_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
       - name: Generate native app from the approved web icons
         run: |
           set -eu
@@ -80,21 +69,112 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
-          bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
+          node scripts/bubblewrap-tooling/guarded-bubblewrap.cjs update --skipVersionUpgrade --fetchEngine=node-fetch
           sed -i 's/jcenter()/mavenCentral()/g' build.gradle
           # GHSA-xxph-c9ww-hj94: pin the patched Android variant after generation.
           printf '\n%s\n' 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' >> app/build.gradle
           grep -Fx 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' app/build.gradle
           grep -F 'applicationId "com.threebot.salary"' app/build.gradle
           grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
-      - name: Build signed APK and AAB
+      - name: Build preview only (unsigned)
         run: |
+          set -eu
           trap 'cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
-          bubblewrap build --skipPwaValidation
+          # Use the preinstalled Gradle; no generated-wrapper download and no key.
+          gradle --no-daemon --console=plain :app:assembleRelease :app:bundleRelease
+      - name: Verify unsigned preview package
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+          test -s "$apk" && test -s "$aab"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.threebot.salary' versionCode='$(jq -r .appVersionCode twa-manifest.json)' versionName='$(jq -r .appVersion twa-manifest.json)'"
+          if "$tools/apksigner" verify "$apk"; then echo "Unexpected signed preview"; exit 1; fi
+          unzip -tq "$aab"
+          if unzip -Z1 "$aab" | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC)$'; then echo "Unexpected signed bundle"; exit 1; fi
+      - name: Prepare exact unsigned artifacts for isolated signing
+        run: |
+          set -euo pipefail
+          mkdir unsigned-release
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned-release/preview.apk
+          cp app/build/outputs/bundle/release/app-release.aab unsigned-release/preview.aab
+          (cd unsigned-release && sha256sum preview.apk preview.aab > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: salary-android-unsigned
+          path: unsigned-release/
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    if: inputs.publish_release && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Prepare exact Android signing tools (before key access)
+        run: |
+          set -eu
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "build-tools;35.0.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: salary-android-unsigned
+          path: unsigned-release
+      - name: Verify unsigned input identities and production association
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          test "$(find unsigned-release -maxdepth 1 -type f | wc -l)" = 3
+          (cd unsigned-release && sha256sum --strict -c SHA256SUMS)
+          version="$(jq -r .appVersion twa-manifest.json)"
+          code="$(jq -r .appVersionCode twa-manifest.json)"
+          "$tools/aapt" dump badging unsigned-release/preview.apk | grep -F "package: name='com.threebot.salary' versionCode='$code' versionName='$version'"
+          if "$tools/apksigner" verify unsigned-release/preview.apk; then echo "unexpected signed input"; exit 1; fi
+          if unzip -Z1 unsigned-release/preview.aab | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC)$'; then echo "unexpected signed bundle"; exit 1; fi
+          curl -fsS --retry 3 https://salary.3bot.dev/.well-known/assetlinks.json -o "$RUNNER_TEMP/assetlinks.json"
+          jq -S . public/.well-known/assetlinks.json > "$RUNNER_TEMP/expected.json"
+          jq -S . "$RUNNER_TEMP/assetlinks.json" | cmp "$RUNNER_TEMP/expected.json" -
+      - name: Restore existing release key, sign, and remove key material
+        env:
+          PRIVATE_KEY_B64: ${{ secrets.ANDROID_RELEASE_PRIVATE_KEY_PKCS8_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_KEY_B64" || { echo 'Release signing secret is missing' >&2; exit 1; }
+          umask 077
+          key_dir="$(mktemp -d "$RUNNER_TEMP/salary-signing.XXXXXX")"
+          trap 'rm -rf "$key_dir"' EXIT
+          printf '%s' "$PRIVATE_KEY_B64" | base64 -d > "$key_dir/key.der"
+          unset PRIVATE_KEY_B64
+          openssl pkcs8 -inform DER -nocrypt -in "$key_dir/key.der" -out "$key_dir/key.pem"
+          openssl pkey -in "$key_dir/key.pem" -pubout > "$key_dir/public.pem"
+          openssl x509 -in scripts/salary-release-cert.pem -pubkey -noout | cmp "$key_dir/public.pem" -
+          expected="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' public/.well-known/assetlinks.json)"
+          actual="$(openssl x509 -in scripts/salary-release-cert.pem -noout -fingerprint -sha256 | cut -d= -f2)"
+          test "$actual" = "$expected"
+          export KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          openssl pkcs12 -export -inkey "$key_dir/key.pem" -in scripts/salary-release-cert.pem -name salary -out "$key_dir/android.keystore" -passout env:KEYSTORE_PASSWORD
+          keytool -list -keystore "$key_dir/android.keystore" -alias salary -storepass:env KEYSTORE_PASSWORD >/dev/null
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/zipalign" -f 4 unsigned-release/preview.apk "$key_dir/aligned.apk"
+          "$tools/apksigner" sign --ks "$key_dir/android.keystore" --ks-key-alias salary --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out app-release-signed.apk "$key_dir/aligned.apk"
+          jarsigner -keystore "$key_dir/android.keystore" -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD -signedjar app-release-bundle.aab unsigned-release/preview.aab salary
+          unset KEYSTORE_PASSWORD
       - name: Verify package, certificates, production association and checksums
         run: |
           set -euo pipefail
-          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
           version="$(jq -r .appVersion twa-manifest.json)"
           code="$(jq -r .appVersionCode twa-manifest.json)"
           fingerprint="$(jq -r '.[0].target.sha256_cert_fingerprints[0]' public/.well-known/assetlinks.json)"
@@ -122,13 +202,10 @@ jobs:
           name: salary-android-release
           path: android-release/
           if-no-files-found: error
-      - name: Remove the local signing material
-        if: always()
-        run: rm -f android.keystore
 
   publish:
-    if: inputs.publish_release && github.ref == 'refs/heads/main'
-    needs: build
+    if: inputs.publish_release && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    needs: sign
     runs-on: ubuntu-latest
     permissions:
       contents: write

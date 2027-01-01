@@ -35,9 +35,9 @@ test('public release certificate matches Android association and is a valid self
 test('Android workflows pin the reviewed Guava and Pillow versions after generation', () => {
   for (const file of ['.github/workflows/android-preview.yml','.github/workflows/android-twa.yml']) {
     const workflow=readFileSync(file,'utf8');
-    const generator=workflow.indexOf(file.includes('preview') ? 'guarded-bubblewrap.cjs update --skipVersionUpgrade' : 'bubblewrap update --skipVersionUpgrade');
+    const generator=workflow.indexOf('guarded-bubblewrap.cjs update --skipVersionUpgrade');
     const guava=workflow.indexOf('dependencies { implementation("com.google.guava:guava:33.7.2-android") }');
-    const build=workflow.indexOf(file.includes('preview') ? ':app:assembleRelease :app:bundleRelease' : 'bubblewrap build --skipPwaValidation');
+    const build=workflow.indexOf(':app:assembleRelease :app:bundleRelease');
     assert.match(workflow,/Pillow==13\.0\.0/);
     assert.doesNotMatch(workflow,/Pillow==11\.3\.0/);
     assert.ok(generator >= 0 && guava > generator && build > guava);
@@ -61,4 +61,30 @@ test('Android preview uses locked guarded tooling without signing or release acc
   assert.match(workflow,/guarded-bubblewrap\.cjs update --skipVersionUpgrade/);
   assert.match(workflow,/:app:assembleRelease :app:bundleRelease/);
   assert.doesNotMatch(workflow,/secrets\.|contents:\s*write|keytool -genkeypair|BUBBLEWRAP_KEY|actions\/upload-artifact@/);
+});
+
+test('Release generation has no key access and signing is manually gated in a separate runner', () => {
+  const workflow=readFileSync('.github/workflows/android-twa.yml','utf8');
+  const build=workflow.slice(workflow.indexOf('  build:\n'),workflow.indexOf('  sign:\n'));
+  const sign=workflow.slice(workflow.indexOf('  sign:\n'),workflow.indexOf('  publish:\n'));
+  const publish=workflow.slice(workflow.indexOf('  publish:\n'));
+  assert.match(workflow,/^on:\n  workflow_dispatch:/m);
+  assert.doesNotMatch(workflow,/^  (push|pull_request|schedule):/m);
+  assert.match(build,/github\.event_name == 'workflow_dispatch'/);
+  assert.match(build,/npm ci --prefix scripts\/bubblewrap-tooling --ignore-scripts/);
+  assert.match(build,/guarded-bubblewrap\.cjs update --skipVersionUpgrade/);
+  assert.match(build,/:app:assembleRelease :app:bundleRelease/);
+  assert.doesNotMatch(build,/secrets\.|contents:\s*write|keytool -genkeypair|openssl pkcs12|jarsigner -keystore|apksigner" sign/);
+  assert.match(sign,/needs: build/);
+  assert.match(sign,/inputs\.publish_release && github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'/);
+  assert.match(sign,/name: salary-android-unsigned/);
+  assert.match(sign,/sha256sum --strict -c SHA256SUMS/);
+  assert.match(sign,/secrets\.ANDROID_RELEASE_PRIVATE_KEY_PKCS8_BASE64/);
+  assert.match(sign,/rm -rf "\$key_dir"/);
+  assert.match(sign,/openssl x509 -in scripts\/salary-release-cert\.pem -pubkey -noout \| cmp/);
+  assert.doesNotMatch(sign,/npm (ci|install|run)|bubblewrap (update|build)|gradle --|contents:\s*write/);
+  assert.match(publish,/needs: sign/);
+  assert.match(publish,/inputs\.publish_release && github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'/);
+  assert.match(publish,/contents: write/);
+  assert.match(publish,/gh release create/);
 });
