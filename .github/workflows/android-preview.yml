@@ -23,18 +23,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
       - name: Test and build web assets
         run: npm test && npm run build
       - name: Install Bubblewrap
         run: |
-          npm install -g @bubblewrap/cli@1.28.1
+          set -eu
+          echo 'b7e2aac36035ff109cf3dd312e206d5b8dc2e0978566dbee18efb1aa86e87b01  scripts/bubblewrap-tooling/package-lock.json' | sha256sum -c -
+          npm ci --prefix scripts/bubblewrap-tooling --ignore-scripts --no-audit --no-fund
+          node scripts/bubblewrap-tooling/guarded-bubblewrap.cjs --self-test
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
           mkdir -p ~/.bubblewrap
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest" "$ANDROID_HOME/tools"
           sudo ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
-      - name: Generate temporary non-release signing key
-        run: |
-          keytool -genkeypair -keystore android.keystore -alias salary -keyalg RSA -keysize 2048 -validity 1 -storepass android -keypass android -dname 'CN=Temporary CI, O=3bot, C=SA'
       - name: Generate native app from the approved web icons
         run: |
           set -eu
@@ -56,31 +63,28 @@ jobs:
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
-          bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
+          node scripts/bubblewrap-tooling/guarded-bubblewrap.cjs update --skipVersionUpgrade --fetchEngine=node-fetch
           sed -i 's/jcenter()/mavenCentral()/g' build.gradle
           # GHSA-xxph-c9ww-hj94: pin the patched Android variant after generation.
           printf '\n%s\n' 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' >> app/build.gradle
           grep -Fx 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' app/build.gradle
           grep -F 'applicationId "com.threebot.salary"' app/build.gradle
           grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
-      - name: Build preview only
-        env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: android
-          BUBBLEWRAP_KEY_PASSWORD: android
-        run: |
-          trap 'cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
-          bubblewrap build --skipPwaValidation
-      - name: Verify preview package
+      - name: Build preview only (unsigned)
         run: |
           set -eu
-          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$tools/aapt" dump badging app-release-signed.apk | grep -F "package: name='com.threebot.salary' versionCode='$(jq -r .appVersionCode twa-manifest.json)' versionName='$(jq -r .appVersion twa-manifest.json)'"
-          "$tools/apksigner" verify app-release-signed.apk
-          jarsigner -verify app-release-bundle.aab | grep -F 'jar verified'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: salary-android-preview-NOT-FOR-DISTRIBUTION
-          path: |
-            app-release-signed.apk
-            app-release-bundle.aab
-          if-no-files-found: error
+          trap 'cp "$RUNNER_TEMP/twa-original.json" twa-manifest.json' EXIT
+          # Use the preinstalled Gradle; no generated-wrapper download and no key.
+          gradle --no-daemon --console=plain :app:assembleRelease :app:bundleRelease
+      - name: Verify unsigned preview package
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aab=app/build/outputs/bundle/release/app-release.aab
+          test -s "$apk" && test -s "$aab"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.threebot.salary' versionCode='$(jq -r .appVersionCode twa-manifest.json)' versionName='$(jq -r .appVersion twa-manifest.json)'"
+          if "$tools/apksigner" verify "$apk"; then echo "Unexpected signed preview"; exit 1; fi
+          unzip -tq "$aab"
+          if unzip -Z1 "$aab" | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC); then echo "Unexpected signed bundle"; exit 1; fi
+      # Intentionally no signing, official release, or artifact upload.
