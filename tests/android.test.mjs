@@ -35,12 +35,30 @@ test('public release certificate matches Android association and is a valid self
 test('Android workflows pin the reviewed Guava and Pillow versions after generation', () => {
   for (const file of ['.github/workflows/android-preview.yml','.github/workflows/android-twa.yml']) {
     const workflow=readFileSync(file,'utf8');
-    const generator=workflow.indexOf('bubblewrap update --skipVersionUpgrade');
+    const generator=workflow.indexOf(file.includes('preview') ? 'guarded-bubblewrap.cjs update --skipVersionUpgrade' : 'bubblewrap update --skipVersionUpgrade');
     const guava=workflow.indexOf('dependencies { implementation("com.google.guava:guava:33.7.2-android") }');
-    const build=workflow.indexOf('bubblewrap build --skipPwaValidation');
+    const build=workflow.indexOf(file.includes('preview') ? ':app:assembleRelease :app:bundleRelease' : 'bubblewrap build --skipPwaValidation');
     assert.match(workflow,/Pillow==13\.0\.0/);
     assert.doesNotMatch(workflow,/Pillow==11\.3\.0/);
     assert.ok(generator >= 0 && guava > generator && build > guava);
     assert.match(workflow,/grep -Fx.*33\.7\.2-android/);
   }
+});
+
+test('Android preview uses locked guarded tooling without signing or release access', () => {
+  const workflow=readFileSync('.github/workflows/android-preview.yml','utf8');
+  const lock=JSON.parse(readFileSync('scripts/bubblewrap-tooling/package-lock.json','utf8'));
+  const pkg=JSON.parse(readFileSync('scripts/bubblewrap-tooling/package.json','utf8'));
+  assert.equal(pkg.dependencies['@bubblewrap/cli'],'1.28.1');
+  assert.equal(lock.packages['node_modules/@bubblewrap/cli'].version,'1.28.1');
+  assert.equal(lock.packages['node_modules/@bubblewrap/core'].version,'1.28.1');
+  assert.equal(lock.packages['node_modules/@bubblewrap/validator'].version,'1.28.1');
+  assert.equal(lock.packages['node_modules/glob'].version,'15.0.21');
+  assert.equal(lock.packages['node_modules/minimatch'].version,'11.0.33');
+  assert.equal(lock.packages['node_modules/tar'].version,'8.2.4');
+  assert.match(workflow,/npm ci --prefix scripts\/bubblewrap-tooling --ignore-scripts/);
+  assert.match(workflow,/guarded-bubblewrap\.cjs --self-test/);
+  assert.match(workflow,/guarded-bubblewrap\.cjs update --skipVersionUpgrade/);
+  assert.match(workflow,/:app:assembleRelease :app:bundleRelease/);
+  assert.doesNotMatch(workflow,/secrets\.|contents:\s*write|keytool -genkeypair|BUBBLEWRAP_KEY|actions\/upload-artifact@/);
 });
