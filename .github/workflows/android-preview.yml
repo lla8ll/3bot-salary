@@ -39,7 +39,7 @@ jobs:
         run: |
           set -eu
           cp twa-manifest.json "$RUNNER_TEMP/twa-original.json"
-          pip install --quiet Pillow==11.3.0
+          pip install --quiet Pillow==13.0.0
           python3 - <<'PY'
           from PIL import Image
           from pathlib import Path
@@ -58,6 +58,9 @@ jobs:
           for i in {1..20}; do curl -fsS http://127.0.0.1:4173/manifest.webmanifest >/dev/null && break; sleep 1; done
           bubblewrap update --skipVersionUpgrade --fetchEngine=node-fetch
           sed -i 's/jcenter()/mavenCentral()/g' build.gradle
+          # GHSA-xxph-c9ww-hj94: pin the patched Android variant after generation.
+          printf '\n%s\n' 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' >> app/build.gradle
+          grep -Fx 'dependencies { implementation("com.google.guava:guava:33.7.2-android") }' app/build.gradle
           grep -F 'applicationId "com.threebot.salary"' app/build.gradle
           grep -F 'hostName: '\''salary.3bot.dev'\''' app/build.gradle
       - name: Build preview only
