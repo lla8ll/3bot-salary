@@ -86,5 +86,5 @@ jobs:
           "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.threebot.salary' versionCode='$(jq -r .appVersionCode twa-manifest.json)' versionName='$(jq -r .appVersion twa-manifest.json)'"
           if "$tools/apksigner" verify "$apk"; then echo "Unexpected signed preview"; exit 1; fi
           unzip -tq "$aab"
-          if unzip -Z1 "$aab" | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC); then echo "Unexpected signed bundle"; exit 1; fi
+          if unzip -Z1 "$aab" | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC)$'; then echo "Unexpected signed bundle"; exit 1; fi
       # Intentionally no signing, official release, or artifact upload.
