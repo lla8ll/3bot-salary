@@ -142,6 +142,13 @@ jobs:
           "$tools/aapt" dump badging unsigned-release/preview.apk | grep -F "package: name='com.threebot.salary' versionCode='$code' versionName='$version'"
           if "$tools/apksigner" verify unsigned-release/preview.apk; then echo "unexpected signed input"; exit 1; fi
           if unzip -Z1 unsigned-release/preview.aab | grep -Ei '^META-INF/[^/]+\.(RSA|DSA|EC)$'; then echo "unexpected signed bundle"; exit 1; fi
+          bundletool="$RUNNER_TEMP/bundletool-all-1.18.3.jar"
+          curl -fsSL --retry 2 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$bundletool"
+          printf '%s  %s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29' "$bundletool" | sha256sum -c -
+          java -jar "$bundletool" validate --bundle=unsigned-release/preview.aab
+          test "$(java -jar "$bundletool" dump manifest --bundle=unsigned-release/preview.aab --xpath=/manifest/@package)" = com.threebot.salary
+          test "$(java -jar "$bundletool" dump manifest --bundle=unsigned-release/preview.aab --xpath=/manifest/@android:versionCode)" = "$code"
+          test "$(java -jar "$bundletool" dump manifest --bundle=unsigned-release/preview.aab --xpath=/manifest/@android:versionName)" = "$version"
           curl -fsS --retry 3 https://salary.3bot.dev/.well-known/assetlinks.json -o "$RUNNER_TEMP/assetlinks.json"
           jq -S . public/.well-known/assetlinks.json > "$RUNNER_TEMP/expected.json"
           jq -S . "$RUNNER_TEMP/assetlinks.json" | cmp "$RUNNER_TEMP/expected.json" -
